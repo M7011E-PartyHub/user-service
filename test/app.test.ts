@@ -1,5 +1,6 @@
+import { Pool } from "pg";
 import request from "supertest";
-import { beforeAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createApp } from "../src/app";
 import { createAuth } from "../src/auth";
 import { loadConfig } from "../src/config";
@@ -7,10 +8,16 @@ import { ISSUER, makeKeys, testConfig, type TestKeys } from "./helpers";
 
 let keys: TestKeys;
 let app: ReturnType<typeof createApp>;
+// A pool that can never connect: these tests must not need a database
+const deadPool = new Pool({ connectionString: testConfig.databaseUrl });
 
 beforeAll(async () => {
   keys = await makeKeys();
-  app = createApp({ config: testConfig, auth: createAuth({ issuer: ISSUER, getKey: keys.getKey }) });
+  app = createApp({ config: testConfig, auth: createAuth({ issuer: ISSUER, getKey: keys.getKey }), db: deadPool });
+});
+
+afterAll(async () => {
+  await deadPool.end();
 });
 
 describe("service basics", () => {
@@ -24,19 +31,17 @@ describe("service basics", () => {
     expect((await request(app).get("/api/users/me")).status).toBe(401);
   });
 
-  it("GET /api/users/me returns the identity from the token", async () => {
-    const token = await keys.sign({ username: "alice", roles: ["player"] });
-    const res = await request(app).get("/api/users/me").set("Authorization", `Bearer ${token}`);
-    expect(res.status).toBe(200);
-    expect(res.body.username).toBe("alice");
-    expect(res.body.roles).toEqual(["player"]);
+  it("GET /ready answers 503 when the database is unreachable", async () => {
+    const res = await request(app).get("/ready");
+    expect(res.status).toBe(503);
+    expect(res.body).toEqual({ status: "unavailable" });
   });
 
   it("serves the OpenAPI document", async () => {
     const res = await request(app).get("/api/users/openapi.json");
     expect(res.status).toBe(200);
     expect(res.body.openapi).toMatch(/^3\./);
-    expect(res.body.paths["/api/users/me"]).toBeDefined();
+    expect(res.body.paths["/api/users/me"].put).toBeDefined();
   });
 
   it("serves the Swagger UI", async () => {
@@ -67,6 +72,8 @@ describe("service basics", () => {
 describe("loadConfig", () => {
   it("applies defaults and derives the JWKS url from the issuer", () => {
     const c = loadConfig({});
+    expect(c.runMigrations).toBe(true);
+    expect(c.databaseUrl).toContain("/userdb");
     expect(c.port).toBe(3001);
     expect(c.issuer).toBe("http://localhost:8080/realms/partyhub");
     expect(c.jwksUrl).toBe("http://localhost:8080/realms/partyhub/protocol/openid-connect/certs");

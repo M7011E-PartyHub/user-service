@@ -5,6 +5,8 @@ const schema = z.object({
   KEYCLOAK_ISSUER: z.url().default("http://localhost:8080/realms/partyhub"),
   KEYCLOAK_JWKS_URL: z.url().optional(),
   CORS_ORIGINS: z.string().default("http://localhost:5173"),
+  DATABASE_URL: z.string().min(1).default("postgres://partyhub:change-me-local@localhost:5432/userdb"),
+  RUN_MIGRATIONS: z.enum(["true", "false"]).default("true"),
 });
 
 export interface Config {
@@ -12,6 +14,8 @@ export interface Config {
   issuer: string;
   jwksUrl: string;
   corsOrigins: string[];
+  databaseUrl: string;
+  runMigrations: boolean;
 }
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -26,5 +30,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     issuer,
     jwksUrl: e.KEYCLOAK_JWKS_URL ?? `${issuer}/protocol/openid-connect/certs`,
     corsOrigins: e.CORS_ORIGINS.split(",").map((o) => o.trim()).filter(Boolean),
+    databaseUrl: e.DATABASE_URL,
+    runMigrations: e.RUN_MIGRATIONS === "true",
   };
 }

@@ -8,9 +8,9 @@ Node.js 22 + TypeScript + Express 5. Validates the Keycloak JWT on every request
 You need the local environment of the **Infrastructure** repository (`deploy/local`: Postgres, Keycloak, RabbitMQ) running first.
 
 ```bash
-cp .env.example .env
+cp .env.example .env   # then put the Postgres password of Infrastructure/deploy/local/.env in DATABASE_URL
 npm ci
-npm run dev            # http://localhost:3001
+npm run dev            # http://localhost:3001 (applies the SQL migrations on start)
 ```
 
 No Node on the machine? Use Docker instead:
@@ -28,6 +28,8 @@ npm ci && npm run dev
 | `KEYCLOAK_ISSUER` | `http://localhost:8080/realms/partyhub` | Expected `iss` claim of the tokens |
 | `KEYCLOAK_JWKS_URL` | `<issuer>/protocol/openid-connect/certs` | Where the signing keys are downloaded from. Can differ from the issuer inside Docker/K3s |
 | `CORS_ORIGINS` | `http://localhost:5173` | Comma separated browser origins |
+| `DATABASE_URL` | `postgres://partyhub:change-me-local@localhost:5432/userdb` | PostgreSQL connection string |
+| `RUN_MIGRATIONS` | `true` | Apply the SQL migrations when the service starts |
 
 ## Endpoints
 
@@ -37,14 +39,21 @@ OpenAPI document: `http://localhost:3001/api/users/openapi.json`
 | Method | Path | Auth | Description |
 |---|---|---|---|
 | GET | `/health` | none | Liveness probe |
-| GET | `/api/users/me` | JWT | Identity taken from the token |
+| GET | `/ready` | none | Readiness probe (checks the database) |
+| GET | `/api/users/me` | JWT | Identity from the token + stored profile (created on first use). Guests get `profile: null` |
+| PUT | `/api/users/me` | JWT, not guests | Update `displayName` / `avatar` |
+
+Database schema, ER diagram and justification: [`docs/database.md`](docs/database.md).
 
 ## Tests
 
 ```bash
-npm test          # unit + HTTP tests, no external services needed
+# Start the local Postgres first (Infrastructure/deploy/local), then:
+TEST_DATABASE_URL=postgres://partyhub:PASSWORD@127.0.0.1:5432/userdb_test npm test
 npm run typecheck
 ```
+The test database `userdb_test` is created automatically. Without a reachable Postgres the database tests are
+skipped (with a warning) and the rest still runs.
 
 ## Get a token to try it
 

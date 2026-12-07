@@ -1,20 +1,23 @@
 import cors from "cors";
 import express, { type NextFunction, type Request, type Response } from "express";
 import helmet from "helmet";
+import type { Pool } from "pg";
 import swaggerUi from "swagger-ui-express";
 import type { Auth } from "./auth";
 import type { Config } from "./config";
 import { buildOpenApi } from "./openapi";
+import { profileRouter } from "./routes/profile";
 
 export const API_PREFIX = "/api/users";
 
 export interface AppDeps {
   config: Config;
   auth: Auth;
+  db: Pool;
 }
 
 export function createApp(deps: AppDeps): express.Express {
-  const { config, auth } = deps;
+  const { config, auth, db } = deps;
   const app = express();
   app.disable("x-powered-by");
   // Traefik is the only proxy in front of the service
@@ -36,13 +39,20 @@ export function createApp(deps: AppDeps): express.Express {
   app.use(cors({ origin: config.corsOrigins }));
   app.use(express.json({ limit: "10kb" }));
 
+  // Liveness: the process is up. Readiness: it can reach its database.
   app.get("/health", (_req, res) => {
     res.json({ status: "ok" });
   });
-
-  app.get(`${API_PREFIX}/me`, auth.authenticate, (req, res) => {
-    res.json(req.user);
+  app.get("/ready", async (_req, res) => {
+    try {
+      await db.query("SELECT 1");
+      res.json({ status: "ready" });
+    } catch {
+      res.status(503).json({ status: "unavailable" });
+    }
   });
+
+  app.use(API_PREFIX, profileRouter(auth, db));
 
   app.use((_req, res) => {
     res.status(404).json({ error: "not_found", message: "Route not found" });

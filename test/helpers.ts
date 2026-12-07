@@ -19,6 +19,9 @@ export interface SignOptions {
   wrongKey?: boolean;
 }
 
+export const ALICE_ID = "11111111-1111-4111-8111-111111111111";
+export const BOB_ID = "22222222-2222-4222-8222-222222222222";
+
 export async function makeKeys(): Promise<TestKeys> {
   const { publicKey, privateKey } = await generateKeyPair("RS256");
   const other = await generateKeyPair("RS256");
@@ -35,7 +38,7 @@ export async function makeKeys(): Promise<TestKeys> {
       })
         .setProtectedHeader({ alg: "RS256", kid: "test-key" })
         .setIssuer(o.issuer ?? ISSUER)
-        .setSubject(o.sub ?? "11111111-1111-4111-8111-111111111111")
+        .setSubject(o.sub ?? ALICE_ID)
         .setIssuedAt(now)
         .setExpirationTime(now + (o.expiresIn ?? 900))
         .sign(o.wrongKey ? other.privateKey : privateKey);
@@ -48,4 +51,6 @@ export const testConfig: Config = {
   issuer: ISSUER,
   jwksUrl: `${ISSUER}/protocol/openid-connect/certs`,
   corsOrigins: ["http://localhost:5173"],
+  databaseUrl: "postgres://unused:unused@127.0.0.1:1/unused",
+  runMigrations: false,
 };

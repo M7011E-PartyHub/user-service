@@ -13,6 +13,7 @@ beforeAll(async () => {
   app = express();
   app.get("/who", auth.authenticate, (req, res) => res.json(req.user));
   app.get("/host-only", auth.authenticate, auth.requireRole("host", "admin"), (_req, res) => res.json({ ok: true }));
+  app.get("/no-guests", auth.authenticate, auth.denyRole("guest"), (_req, res) => res.json({ ok: true }));
 });
 
 describe("authenticate", () => {
@@ -76,5 +77,19 @@ describe("requireRole", () => {
   it("returns 401 (not 403) when there is no token at all", async () => {
     const res = await request(app).get("/host-only");
     expect(res.status).toBe(401);
+  });
+});
+
+describe("denyRole", () => {
+  it("blocks users that have a denied role (403)", async () => {
+    const token = await keys.sign({ roles: ["guest"] });
+    const res = await request(app).get("/no-guests").set("Authorization", `Bearer ${token}`);
+    expect(res.status).toBe(403);
+  });
+
+  it("lets everybody else through", async () => {
+    const token = await keys.sign({ roles: ["player"] });
+    const res = await request(app).get("/no-guests").set("Authorization", `Bearer ${token}`);
+    expect(res.status).toBe(200);
   });
 });
