@@ -53,4 +53,10 @@ export const testConfig: Config = {
   corsOrigins: ["http://localhost:5173"],
   databaseUrl: "postgres://unused:unused@127.0.0.1:1/unused",
   runMigrations: false,
+  keycloak: { url: "http://127.0.0.1:1", realm: "partyhub", clientId: "partyhub-guest", clientSecret: "test" },
+  rabbitmqUrl: "amqp://unused:unused@127.0.0.1:1",
+  policyVersion: "2026-12-01",
+  guestMaxAgeHours: 24,
+  guestRateLimitPerMinute: 5,
+  outboxIntervalMs: 60_000,
 };

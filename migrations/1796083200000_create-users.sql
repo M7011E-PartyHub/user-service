@@ -9,6 +9,5 @@ CREATE TABLE users (
   updated_at    timestamptz NOT NULL DEFAULT now(),
   CONSTRAINT users_display_name_length CHECK (char_length(btrim(display_name)) >= 2)
 );
-
 -- Down Migration
 DROP TABLE users;

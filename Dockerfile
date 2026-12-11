@@ -6,7 +6,6 @@ RUN npm ci
 COPY tsconfig.json tsconfig.build.json ./
 COPY src ./src
 RUN npm run build
-
 # ---- runtime stage: production dependencies + compiled code only ----
 FROM node:22-alpine
 ENV NODE_ENV=production

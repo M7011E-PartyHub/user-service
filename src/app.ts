@@ -6,6 +6,10 @@ import swaggerUi from "swagger-ui-express";
 import type { Auth } from "./auth";
 import type { Config } from "./config";
 import { buildOpenApi } from "./openapi";
+import type { KeycloakClient } from "./keycloak/admin";
+import { consentRouter } from "./routes/consent";
+import { guestsRouter } from "./routes/guests";
+import { privacyRouter } from "./routes/privacy";
 import { profileRouter } from "./routes/profile";
 
 export const API_PREFIX = "/api/users";
@@ -14,10 +18,11 @@ export interface AppDeps {
   config: Config;
   auth: Auth;
   db: Pool;
+  keycloak: KeycloakClient;
 }
 
 export function createApp(deps: AppDeps): express.Express {
-  const { config, auth, db } = deps;
+  const { config, auth, db, keycloak } = deps;
   const app = express();
   app.disable("x-powered-by");
   // Traefik is the only proxy in front of the service
@@ -52,7 +57,13 @@ export function createApp(deps: AppDeps): express.Express {
     }
   });
 
-  app.use(API_PREFIX, profileRouter(auth, db));
+  app.use(
+    API_PREFIX,
+    guestsRouter(keycloak, config.guestRateLimitPerMinute),
+    profileRouter(auth, db),
+    consentRouter(auth, db, config.policyVersion),
+    privacyRouter(auth, db),
+  );
 
   app.use((_req, res) => {
     res.status(404).json({ error: "not_found", message: "Route not found" });

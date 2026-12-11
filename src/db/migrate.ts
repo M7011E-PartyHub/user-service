@@ -1,8 +1,6 @@
 import path from "node:path";
-
 // SQL files live in <service>/migrations (src/db -> ../../migrations, same for dist/db)
 export const MIGRATIONS_DIR = path.resolve(__dirname, "../../migrations");
-
 /**
  * Applies (or reverts) the SQL migrations. node-pg-migrate is an ES module, so it is
  * loaded with a dynamic import. The advisory lock makes several replicas starting at the
