@@ -24,7 +24,10 @@ export interface AuthOptions {
 
 export interface Auth {
   authenticate: RequestHandler;
+  /** Allows the request if the user has at least one of the roles */
   requireRole: (...allowed: string[]) => RequestHandler;
+  /** Rejects the request (403) if the user has any of the roles, e.g. denyRole("guest") */
+  denyRole: (...denied: string[]) => RequestHandler;
 }
 
 function reject(res: Response, status: 401 | 403, error: string, message: string): void {
@@ -72,5 +75,13 @@ export function createAuth(options: AuthOptions): Auth {
       reject(res, 403, "forbidden", "You do not have permission to do this");
     };
 
-  return { authenticate, requireRole };
+  const denyRole =
+    (...denied: string[]): RequestHandler =>
+    (req: Request, res: Response, next: NextFunction) => {
+      const roles = req.user?.roles ?? [];
+      if (!denied.some((r) => roles.includes(r))) return next();
+      reject(res, 403, "forbidden", "This action is not available for your account type");
+    };
+
+  return { authenticate, requireRole, denyRole };
 }
