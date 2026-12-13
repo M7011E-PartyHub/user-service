@@ -15,3 +15,4 @@ jobs:
     uses: M7011E-PartyHub/Infrastructure/.github/workflows/service-ci.yml@main
     with:
       service_name: user-service
+secrets: inherit
