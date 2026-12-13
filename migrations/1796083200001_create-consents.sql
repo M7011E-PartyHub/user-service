@@ -9,7 +9,6 @@ CREATE TABLE user_consents (
   PRIMARY KEY (user_id, purpose),
   CONSTRAINT user_consents_purpose CHECK (purpose IN ('terms', 'statistics'))
 );
-
 -- Append-only history: proof of when each consent was given or withdrawn.
 CREATE TABLE consent_history (
   id              bigserial   PRIMARY KEY,
@@ -21,7 +20,6 @@ CREATE TABLE consent_history (
   CONSTRAINT consent_history_purpose CHECK (purpose IN ('terms', 'statistics'))
 );
 CREATE INDEX consent_history_user_idx ON consent_history (user_id, changed_at);
-
 -- Down Migration
 DROP TABLE consent_history;
 DROP TABLE user_consents;

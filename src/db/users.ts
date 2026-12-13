@@ -44,3 +44,25 @@ export async function updateProfile(
   );
   return res.rows[0] ?? null;
 }
+
+export interface FriendshipRow {
+  userId: string;
+  direction: "sent" | "received";
+  status: "pending" | "accepted";
+  createdAt: string;
+}
+
+/** Friendships of a user, seen from that user (the other person's id only) */
+export async function listFriendships(db: Queryable, userId: string): Promise<FriendshipRow[]> {
+  const res = await db.query<FriendshipRow>(
+    `SELECT CASE WHEN requester_id = $1 THEN addressee_id ELSE requester_id END AS "userId",
+            CASE WHEN requester_id = $1 THEN 'sent' ELSE 'received' END        AS direction,
+            status,
+            created_at AS "createdAt"
+       FROM friendships
+      WHERE requester_id = $1 OR addressee_id = $1
+      ORDER BY created_at`,
+    [userId],
+  );
+  return res.rows;
+}

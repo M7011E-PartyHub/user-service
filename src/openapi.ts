@@ -7,7 +7,7 @@ export function buildOpenApi(): Record<string, unknown> {
     openapi: "3.0.3",
     info: {
       title: "PartyHub User service",
-      version: "1.1.0",
+      version: "1.2.0",
       description: "Profiles, friends, consent, data export and deletion. All /api/users routes need a Keycloak JWT.",
     },
     servers: [{ url: "/" }],
@@ -53,7 +53,84 @@ export function buildOpenApi(): Record<string, unknown> {
             username: { type: "string" },
             roles: { type: "array", items: { type: "string" }, example: ["player"] },
             guest: { type: "boolean" },
+            consent: {
+              type: "object",
+              properties: { terms: { type: "boolean" }, statistics: { type: "boolean" } },
+              description: "Which consents are currently granted. Show the consent checkbox while terms is false.",
+            },
             profile: { allOf: [{ $ref: "#/components/schemas/Profile" }], nullable: true, description: "null for guests" },
+          },
+        },
+        ConsentEntry: {
+          type: "object",
+          required: ["granted", "policyVersion", "updatedAt"],
+          properties: {
+            granted: { type: "boolean" },
+            policyVersion: { type: "string", nullable: true, example: "2026-12-01" },
+            updatedAt: { type: "string", format: "date-time", nullable: true },
+          },
+        },
+        ConsentState: {
+          type: "object",
+          required: ["currentPolicyVersion", "consents"],
+          properties: {
+            currentPolicyVersion: { type: "string", example: "2026-12-01" },
+            consents: {
+              type: "object",
+              properties: {
+                terms: { $ref: "#/components/schemas/ConsentEntry" },
+                statistics: { $ref: "#/components/schemas/ConsentEntry" },
+              },
+            },
+          },
+        },
+        ConsentUpdate: {
+          type: "object",
+          additionalProperties: false,
+          required: ["policyVersion"],
+          description: "Send at least one purpose. terms = accept the terms of use, statistics = appear in leaderboards and statistics.",
+          properties: {
+            policyVersion: { type: "string", example: "2026-12-01", description: "Must be the current policy version" },
+            terms: { type: "boolean" },
+            statistics: { type: "boolean" },
+          },
+        },
+        GuestRequest: {
+          type: "object",
+          additionalProperties: false,
+          properties: {
+            nickname: { type: "string", minLength: 2, maxLength: 30, example: "Pizza Lover", description: "Optional. Default: Guest" },
+          },
+        },
+        GuestSession: {
+          type: "object",
+          required: ["accessToken", "tokenType", "expiresIn", "guest"],
+          properties: {
+            accessToken: { type: "string", description: "JWT with the single role guest" },
+            tokenType: { type: "string", example: "Bearer" },
+            expiresIn: { type: "integer", example: 7200, description: "Seconds" },
+            guest: {
+              type: "object",
+              properties: {
+                id: { type: "string", format: "uuid" },
+                username: { type: "string", example: "guest-3fa91c0b2d" },
+                nickname: { type: "string" },
+              },
+            },
+          },
+        },
+        DataExport: {
+          type: "object",
+          description: "Everything the User service stores about the caller",
+          properties: {
+            format: { type: "string", example: "partyhub-user-export/1" },
+            exportedAt: { type: "string", format: "date-time" },
+            service: { type: "string", example: "user-service" },
+            account: { $ref: "#/components/schemas/Identity" },
+            profile: { allOf: [{ $ref: "#/components/schemas/Profile" }], nullable: true },
+            consents: { type: "array", items: { type: "object" } },
+            consentHistory: { type: "array", items: { type: "object" } },
+            friendships: { type: "array", items: { type: "object" } },
           },
         },
         ProfileUpdate: {
@@ -107,7 +184,74 @@ export function buildOpenApi(): Record<string, unknown> {
             "200": { description: "Updated profile", content: { "application/json": { schema: { $ref: "#/components/schemas/Profile" } } } },
             "400": { description: "Invalid body", content: { "application/json": { schema: { $ref: "#/components/schemas/ValidationError" } } } },
             "401": unauthorized,
+            "403": { description: "Guest account, or the terms were not accepted yet (error: consent_required)", ...errorBody },
+          },
+        },
+        delete: {
+          tags: ["Privacy"],
+          summary: "Delete my account and data (right to erasure)",
+          description:
+            "Personal data is removed immediately. The Keycloak account is removed and the user.deleted event is published " +
+            "afterwards by a background worker that retries until it succeeds, hence 202. Guests can use it to leave.",
+          security: [{ bearerAuth: [] }],
+          responses: {
+            "202": { description: "Deletion accepted" },
+            "401": unauthorized,
+          },
+        },
+      },
+      "/api/users/me/consents": {
+        get: {
+          tags: ["Consent"],
+          summary: "My consents and the current policy version",
+          security: [{ bearerAuth: [] }],
+          responses: {
+            "200": { description: "Consent state", content: { "application/json": { schema: { $ref: "#/components/schemas/ConsentState" } } } },
+            "401": unauthorized,
             "403": forbidden,
+          },
+        },
+        put: {
+          tags: ["Consent"],
+          summary: "Accept or withdraw consents (the consent checkbox)",
+          security: [{ bearerAuth: [] }],
+          requestBody: { required: true, content: { "application/json": { schema: { $ref: "#/components/schemas/ConsentUpdate" } } } },
+          responses: {
+            "200": { description: "New consent state", content: { "application/json": { schema: { $ref: "#/components/schemas/ConsentState" } } } },
+            "400": { description: "Invalid body", content: { "application/json": { schema: { $ref: "#/components/schemas/ValidationError" } } } },
+            "401": unauthorized,
+            "403": forbidden,
+            "409": { description: "policyVersion is not the current one (error: policy_outdated)", ...errorBody },
+          },
+        },
+      },
+      "/api/users/me/export": {
+        get: {
+          tags: ["Privacy"],
+          summary: "Download my data as JSON (right of access and portability)",
+          security: [{ bearerAuth: [] }],
+          responses: {
+            "200": {
+              description: "JSON file (Content-Disposition: attachment)",
+              content: { "application/json": { schema: { $ref: "#/components/schemas/DataExport" } } },
+            },
+            "401": unauthorized,
+          },
+        },
+      },
+      "/api/users/guests": {
+        post: {
+          tags: ["Guests"],
+          summary: "Play without an account",
+          description:
+            "Creates a temporary Keycloak account with the single role guest (no e-mail, no password for the user) and returns a " +
+            "2 hour token. Guest accounts are deleted automatically after 24 hours. Rate limited per IP address.",
+          requestBody: { required: false, content: { "application/json": { schema: { $ref: "#/components/schemas/GuestRequest" } } } },
+          responses: {
+            "201": { description: "Guest session", content: { "application/json": { schema: { $ref: "#/components/schemas/GuestSession" } } } },
+            "400": { description: "Invalid nickname", content: { "application/json": { schema: { $ref: "#/components/schemas/ValidationError" } } } },
+            "429": { description: "Too many requests from this address", ...errorBody },
+            "502": { description: "Keycloak is not available", ...errorBody },
           },
         },
       },

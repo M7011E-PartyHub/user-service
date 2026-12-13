@@ -12,19 +12,21 @@ function tidy(value: string): string {
   return value.normalize("NFC").replace(/\s+/g, " ").trim();
 }
 
+/** Shared by profiles and guest nicknames */
+export const displayNameSchema = z
+  .string()
+  .transform(tidy)
+  .pipe(
+    z
+      .string()
+      .min(2, "Must have at least 2 characters")
+      .max(30, "Must have at most 30 characters")
+      .regex(DISPLAY_NAME_PATTERN, "Only letters, numbers, spaces and _ . ' - are allowed"),
+  );
+
 export const profileUpdateSchema = z
   .strictObject({
-    displayName: z
-      .string()
-      .transform(tidy)
-      .pipe(
-        z
-          .string()
-          .min(2, "Must have at least 2 characters")
-          .max(30, "Must have at most 30 characters")
-          .regex(DISPLAY_NAME_PATTERN, "Only letters, numbers, spaces and _ . ' - are allowed"),
-      )
-      .optional(),
+    displayName: displayNameSchema.optional(),
     avatar: z
       .string()
       .regex(/^[a-z0-9-]{1,32}$/, "Use 1-32 lowercase letters, numbers or dashes")

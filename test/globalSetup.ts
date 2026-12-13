@@ -1,20 +1,16 @@
 import { Client } from "pg";
 import type { TestProject } from "vitest/node";
 import { runMigrations } from "../src/db/migrate";
-
 declare module "vitest" {
   export interface ProvidedContext {
     /** URL of the test database, or null when Postgres is not reachable (DB tests are then skipped) */
     dbUrl: string | null;
   }
 }
-
 const DEFAULT_URL = "postgres://partyhub:change-me-local@127.0.0.1:5432/userdb_test";
-
 export default async function setup(project: TestProject): Promise<void> {
   const url = process.env.TEST_DATABASE_URL ?? DEFAULT_URL;
   const dbName = new URL(url).pathname.slice(1);
-
   try {
     if (!/^[A-Za-z0-9_]+$/.test(dbName)) {
       throw new Error(`unsafe database name "${dbName}"`);

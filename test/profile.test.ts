@@ -5,6 +5,7 @@ import { createApp } from "../src/app";
 import { createAuth } from "../src/auth";
 import { defaultDisplayName, profileUpdateSchema } from "../src/profile";
 import { createTestPool, hasDb, resetDb } from "./db";
+import { FakeKeycloak } from "./fakes";
 import { ALICE_ID, BOB_ID, ISSUER, makeKeys, testConfig, type TestKeys } from "./helpers";
 
 describe("profile validation (no database needed)", () => {
@@ -57,11 +58,18 @@ describe.skipIf(!hasDb)("profile API", () => {
   let app: ReturnType<typeof createApp>;
 
   const as = async (opts: Parameters<TestKeys["sign"]>[0]) => `Bearer ${await keys.sign(opts)}`;
+  const grantTerms = async (id: string) => {
+    await pool.query("INSERT INTO users (id, display_name) VALUES ($1, 'tmp') ON CONFLICT (id) DO NOTHING", [id]);
+    await pool.query(
+      "INSERT INTO user_consents (user_id, purpose, granted, policy_version) VALUES ($1, 'terms', true, '2026-12-01')",
+      [id],
+    );
+  };
 
   beforeAll(async () => {
     pool = createTestPool();
     keys = await makeKeys();
-    app = createApp({ config: testConfig, auth: createAuth({ issuer: ISSUER, getKey: keys.getKey }), db: pool });
+    app = createApp({ config: testConfig, auth: createAuth({ issuer: ISSUER, getKey: keys.getKey }), db: pool, keycloak: new FakeKeycloak() });
   });
   afterAll(async () => {
     await pool.end();
@@ -81,6 +89,7 @@ describe.skipIf(!hasDb)("profile API", () => {
     expect(res.status).toBe(200);
     expect(res.body).toMatchObject({ id: ALICE_ID, username: "alice", roles: ["player"], guest: false });
     expect(res.body.profile).toMatchObject({ id: ALICE_ID, displayName: "alice", avatar: "default" });
+    expect(res.body.consent).toEqual({ terms: false, statistics: false });
     const rows = await pool.query("SELECT count(*)::int AS n FROM users");
     expect(rows.rows[0].n).toBe(1);
   });
@@ -103,6 +112,7 @@ describe.skipIf(!hasDb)("profile API", () => {
   });
 
   it("PUT /api/users/me updates the display name and avatar", async () => {
+    await grantTerms(ALICE_ID);
     const auth = await as({});
     const res = await request(app).put("/api/users/me").set("Authorization", auth).send({ displayName: "  Alice  B. ", avatar: "rocket" });
     expect(res.status).toBe(200);
@@ -112,10 +122,17 @@ describe.skipIf(!hasDb)("profile API", () => {
   });
 
   it("PUT /api/users/me only changes the caller's own profile", async () => {
+    await grantTerms(ALICE_ID);
     await request(app).get("/api/users/me").set("Authorization", await as({ sub: BOB_ID, username: "bob" }));
     await request(app).put("/api/users/me").set("Authorization", await as({})).send({ displayName: "Mine" });
     const bob = await pool.query("SELECT display_name FROM users WHERE id = $1", [BOB_ID]);
     expect(bob.rows[0].display_name).toBe("bob");
+  });
+
+  it("PUT /api/users/me needs the terms to be accepted first (403 consent_required)", async () => {
+    const res = await request(app).put("/api/users/me").set("Authorization", await as({})).send({ displayName: "Alice" });
+    expect(res.status).toBe(403);
+    expect(res.body.error).toBe("consent_required");
   });
 
   it("PUT /api/users/me rejects <script> with a 400 and field details", async () => {
