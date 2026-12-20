@@ -8,6 +8,7 @@ import type { Config } from "./config";
 import { buildOpenApi } from "./openapi";
 import type { KeycloakClient } from "./keycloak/admin";
 import { consentRouter } from "./routes/consent";
+import { friendsRouter } from "./routes/friends";
 import { guestsRouter } from "./routes/guests";
 import { privacyRouter } from "./routes/privacy";
 import { profileRouter } from "./routes/profile";
@@ -62,6 +63,7 @@ export function createApp(deps: AppDeps): express.Express {
     guestsRouter(keycloak, config.guestRateLimitPerMinute),
     profileRouter(auth, db),
     consentRouter(auth, db, config.policyVersion),
+    friendsRouter(auth, db),
     privacyRouter(auth, db),
   );
 
