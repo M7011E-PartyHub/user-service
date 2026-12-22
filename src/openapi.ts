@@ -61,6 +61,24 @@ export function buildOpenApi(): Record<string, unknown> {
             profile: { allOf: [{ $ref: "#/components/schemas/Profile" }], nullable: true, description: "null for guests" },
           },
         },
+        FriendList: {
+          type: "object",
+          required: ["items"],
+          properties: {
+            items: {
+              type: "array",
+              items: {
+                type: "object",
+                required: ["userId", "displayName", "status"],
+                properties: {
+                  userId: { type: "string", format: "uuid" },
+                  displayName: { type: "string" },
+                  status: { type: "string", enum: ["accepted", "incoming", "outgoing"] },
+                },
+              },
+            },
+          },
+        },
         ConsentEntry: {
           type: "object",
           required: ["granted", "policyVersion", "updatedAt"],
@@ -236,6 +254,65 @@ export function buildOpenApi(): Record<string, unknown> {
               content: { "application/json": { schema: { $ref: "#/components/schemas/DataExport" } } },
             },
             "401": unauthorized,
+          },
+        },
+      },
+      "/api/users/me/friends": {
+        get: {
+          tags: ["Friends"],
+          summary: "My friends and friend requests",
+          description: "status is accepted, incoming (someone asked me) or outgoing (I asked them). Guests get 403.",
+          security: [{ bearerAuth: [] }],
+          responses: {
+            "200": { description: "List", content: { "application/json": { schema: { $ref: "#/components/schemas/FriendList" } } } },
+            "401": unauthorized,
+            "403": forbidden,
+          },
+        },
+        post: {
+          tags: ["Friends"],
+          summary: "Send a friend request by player id",
+          description: "If that player had already asked me, the request is accepted instead (200).",
+          security: [{ bearerAuth: [] }],
+          requestBody: { required: true, content: { "application/json": { schema: { type: "object", required: ["userId"], properties: { userId: { type: "string", format: "uuid" } } } } } },
+          responses: {
+            "200": { description: "Both had asked: now friends" },
+            "201": { description: "Request sent" },
+            "400": { description: "Invalid body, or yourself (error: cannot_befriend_self)", content: { "application/json": { schema: { $ref: "#/components/schemas/ValidationError" } } } },
+            "401": unauthorized,
+            "403": { description: "Guest, or terms not accepted (consent_required)", ...errorBody },
+            "404": { description: "No player has that id (user_not_found)", ...errorBody },
+            "409": { description: "already_friends, request_exists or friend_limit", ...errorBody },
+          },
+        },
+      },
+      "/api/users/me/friends/{id}/accept": {
+        post: {
+          tags: ["Friends"],
+          summary: "Accept a request someone sent me",
+          security: [{ bearerAuth: [] }],
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+          responses: {
+            "200": { description: "Now friends" },
+            "400": { description: "Invalid id", ...errorBody },
+            "401": unauthorized,
+            "403": forbidden,
+            "404": { description: "No pending request from that player", ...errorBody },
+          },
+        },
+      },
+      "/api/users/me/friends/{id}": {
+        delete: {
+          tags: ["Friends"],
+          summary: "Remove a friend, decline a request or cancel mine",
+          security: [{ bearerAuth: [] }],
+          parameters: [{ name: "id", in: "path", required: true, schema: { type: "string", format: "uuid" } }],
+          responses: {
+            "204": { description: "Removed" },
+            "400": { description: "Invalid id", ...errorBody },
+            "401": unauthorized,
+            "403": forbidden,
+            "404": { description: "No such link", ...errorBody },
           },
         },
       },

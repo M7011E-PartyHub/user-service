@@ -19,7 +19,7 @@ E-mail, password and login data live only in Keycloak. Guests are not stored in 
 * The profile has no real name, birth date, location or e-mail.
 * Guests get a Keycloak account with the single role `guest`, a placeholder e-mail on the `.invalid` domain and a nickname.
   It is deleted automatically after 24 hours (`GUEST_MAX_AGE_HOURS`).
-* The export and the API never return other people's profile data, only their ids in the friends list.
+* The export never returns other people's data, only their ids. The friends list (`GET /me/friends`) returns, for each friend or request, only the id and the display name, which the other player chose to show; nothing else about them.
 
 ## Guest anonymity
 

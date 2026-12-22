@@ -101,3 +101,14 @@ docker compose -f docker-compose.yml -f docker-compose.user-service.yml up -d --
 
 `.github/workflows/ci.yml` calls the shared workflow `Infrastructure/.github/workflows/service-ci.yml`
 (`service_name: user-service`): the tests run on every pull request and the image is built and pushed to GHCR on pushes.
+
+## Friends API
+
+| Method and path | What it does |
+| --- | --- |
+| `GET /api/users/me/friends` | `{ items: [{ userId, displayName, status }] }`, status = `accepted`, `incoming` or `outgoing` |
+| `POST /api/users/me/friends` `{ userId }` | Send a request (201). If the other player had already asked you it becomes a friendship (200) |
+| `POST /api/users/me/friends/:id/accept` | Accept a request that `:id` sent you |
+| `DELETE /api/users/me/friends/:id` | Remove a friend, decline or cancel a request (204) |
+
+Guests get 403, terms must be accepted, ids must be UUIDs, at most 200 links per user. Friends are added by player id, so display names are never searched.
